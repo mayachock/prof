@@ -349,7 +349,6 @@ setTimeout(() => {
         say(`Не удалось загрузить карту или линии: ${error.message || error}. ` +
             "Проверь, открывается ли FeatureServer без входа в ArcGIS.");
       }
-    });
                                                                                         })().catch((error) => {
     console.error("Ошибка запуска карты:", error);
     document.getElementById("status").textContent =
