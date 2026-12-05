@@ -65,7 +65,7 @@
       "esri/Graphic",
       "esri/geometry/Point",
       "esri/request"
-    ], async function (Map, MapView, FeatureLayer, GraphicsLayer, Graphic, Point, request) {
+    ], function (Map, MapView, FeatureLayer, GraphicsLayer, Graphic, Point, request) {   console.log("Модули ArcGIS загружены");   (async () => {
       // После проверки замени эту строку настройкой, которую покажет страница.
       const CONFIG = null;
 
@@ -350,6 +350,12 @@ setTimeout(() => {
             "Проверь, открывается ли FeatureServer без входа в ArcGIS.");
       }
     });
+                                                                                        })().catch((error) => {
+    console.error("Ошибка запуска карты:", error);
+    document.getElementById("status").textContent =
+      "Ошибка запуска карты: " + error.message;
+  });
+});
   </script>
 </body>
 </html>
