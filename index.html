@@ -1,1 +1,351 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Профиль A — карта и разрез</title>
 
+  <link rel="stylesheet"
+        href="https://js.arcgis.com/4.32/esri/themes/light/main.css">
+  <script src="https://js.arcgis.com/4.32/"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: #20252b; }
+    #map { width: 100%; height: clamp(240px, 42vh, 500px); }
+    main { padding: 10px 14px; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+    button { font: inherit; }
+    #status { margin: 8px 0; }
+    #distance { display: inline-block; min-width: 100px; }
+    #section { position: relative; width: fit-content; max-width: 100%; margin: 0; }
+    #image { display: block; max-width: 100%; height: auto; }
+    #cursor {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #e52222;
+      box-shadow: 0 0 0 1px white;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    #setup { margin-top: 8px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <div id="map" aria-label="Карта профиля A"></div>
+
+  <main>
+    <header>
+      <strong>Разрез A</strong>
+      <output id="distance">—</output>
+      <button id="reset" type="button" disabled>Выбрать A заново</button>
+    </header>
+
+    <p id="status" role="status">Загружаю линии…</p>
+
+    <figure id="section">
+      <img id="image" src="./Aprof.png" alt="Разрез профиля A">
+      <div id="cursor" hidden></div>
+    </figure>
+
+    <div id="setup" hidden>
+      Для публикации замени строку <code>const CONFIG = null;</code> в HTML на:
+      <code id="configText"></code>
+    </div>
+  </main>
+
+  <script>
+    require([
+      "esri/Map",
+      "esri/views/MapView",
+      "esri/layers/FeatureLayer",
+      "esri/layers/GraphicsLayer",
+      "esri/Graphic",
+      "esri/geometry/Point",
+      "esri/request"
+    ], async function (Map, MapView, FeatureLayer, GraphicsLayer, Graphic, Point, request) {
+      // После проверки замени эту строку настройкой, которую покажет страница.
+      const CONFIG = null;
+
+      const SERVICE =
+        "https://services6.arcgis.com/4PbrDNbzBnY3pWnh/arcgis/rest/services/AB/FeatureServer";
+
+      const START_X = 10;
+      const END_X = 1820;
+      const END_METERS = 12800;
+      const SELECT_PX = 22;
+      const HOVER_PX = 18;
+      const STORAGE_KEY = SERVICE + ":profile-A:v1";
+
+      const image = document.getElementById("image");
+      const cursor = document.getElementById("cursor");
+      const distance = document.getElementById("distance");
+      const status = document.getElementById("status");
+      const reset = document.getElementById("reset");
+      const setup = document.getElementById("setup");
+      const configText = document.getElementById("configText");
+
+      const candidates = new GraphicsLayer();
+      const selected = new GraphicsLayer();
+      const map = new Map({
+        basemap: "hybrid",
+        layers: [candidates, selected]
+      });
+
+      const view = new MapView({ container: "map", map });
+      const lines = [];
+      let active = null;
+      let imageError = "";
+
+      const imageReady = new Promise((resolve) => {
+        function checkImage() {
+          if (!image.naturalWidth) {
+            imageError = "Не найден Aprof.png. Проверь имя файла и регистр букв.";
+          } else if (image.naturalWidth <= END_X) {
+            imageError = `Ширина Aprof.png — ${image.naturalWidth} px, ` +
+              `но конечная отметка задана как x = ${END_X} px. ` +
+              "Используй оригинал или пересчитай пиксели привязки.";
+          }
+          resolve();
+        }
+        if (image.complete) checkImage();
+        else {
+          image.addEventListener("load", checkImage, { once: true });
+          image.addEventListener("error", checkImage, { once: true });
+        }
+      });
+
+      function say(text) {
+        status.textContent = imageError ? `${text} ${imageError}` : text;
+      }
+
+      function hideMarker() {
+        cursor.hidden = true;
+        distance.textContent = "—";
+      }
+
+      // Геометрия запрашивается в Web Mercator. Переводим вершины
+      // в долготу/широту, чтобы считать доли по наземной длине.
+      function lonLat(x, y) {
+        const r = 6378137;
+        return [x / r, Math.atan(Math.sinh(y / r))];
+      }
+
+      function groundLength(a, b) {
+        const [lon1, lat1] = lonLat(a[0], a[1]);
+        const [lon2, lat2] = lonLat(b[0], b[1]);
+        const h = Math.sin((lat2 - lat1) / 2) ** 2 +
+          Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
+        return 2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, h)));
+      }
+
+      function prepare(geometry, layerId, objectId) {
+        // Один непрерывный профиль. Разрозненные части нельзя
+        // автоматически считать одной осью разреза.
+        if (geometry.paths.length !== 1) return null;
+        const path = geometry.paths[0];
+        const segments = [];
+        let total = 0;
+
+        for (let i = 1; i < path.length; i++) {
+          const a = path[i - 1], b = path[i];
+          const length = groundLength(a, b);
+          if (!length) continue;
+          segments.push({ a, b, length, start: total });
+          total += length;
+        }
+
+        return total
+          ? { geometry, layerId, objectId, path, segments, total }
+          : null;
+      }
+
+      function nearest(line, p) {
+        let best = null;
+        for (const s of line.segments) {
+          const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1];
+          const t = Math.max(0, Math.min(1,
+            ((p.x - s.a[0]) * dx + (p.y - s.a[1]) * dy) /
+            (dx * dx + dy * dy)
+          ));
+          const x = s.a[0] + t * dx, y = s.a[1] + t * dy;
+          const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
+          if (!best || d2 < best.d2) {
+            best = {
+              x, y, d2,
+              fraction: (s.start + groundLength(s.a, [x, y])) / line.total
+            };
+          }
+        }
+        return best;
+      }
+
+      function point(x, y) {
+        return new Point({ x, y, spatialReference: { wkid: 3857 } });
+      }
+
+      function screenDistance(hit, event) {
+        const screen = view.toScreen(point(hit.x, hit.y));
+        return screen ? Math.hypot(screen.x - event.x, screen.y - event.y) : Infinity;
+      }
+
+      function activate(line, reverse, showConfig) {
+        active = { line, reverse };
+        hideMarker();
+        candidates.visible = false;
+        selected.removeAll();
+
+        selected.add(new Graphic({
+          geometry: line.geometry,
+          symbol: { type: "simple-line", color: "#ffaa00", width: 4 }
+        }));
+
+        const start = reverse ? line.path.at(-1) : line.path[0];
+        selected.add(new Graphic({
+          geometry: point(start[0], start[1]),
+          symbol: {
+            type: "simple-marker", color: "#ffffff", size: 10,
+            outline: { color: "#dd6600", width: 2 }
+          }
+        }));
+
+        const config = { layerId: line.layerId, objectId: line.objectId, reverse };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(config)); } catch {}
+        configText.textContent = `const CONFIG = ${JSON.stringify(config)};`;
+        setup.hidden = !showConfig;
+        say("Веди курсор по линии A. Белый кружок — начало разреза (0 м).");
+      }
+
+      function updateMarker(event) {
+        if (!active || imageError) return;
+        const p = view.toMap({ x: event.x, y: event.y });
+        if (!p) return hideMarker();
+
+        const hit = nearest(active.line, p);
+        if (!hit || screenDistance(hit, event) > HOVER_PX) return hideMarker();
+
+        const f = Math.max(0, Math.min(1,
+          active.reverse ? 1 - hit.fraction : hit.fraction
+        ));
+        const x = START_X + f * (END_X - START_X);
+        cursor.style.left = `${100 * x / image.naturalWidth}%`;
+        cursor.hidden = false;
+        distance.textContent = `${Math.round(f * END_METERS).toLocaleString("ru-RU")} м`;
+      }
+
+      try {
+        await Promise.all([view.when(), imageReady]);
+
+        const { data } = await request(SERVICE, {
+          query: { f: "json" },
+          responseType: "json"
+        });
+
+        const layerInfo = (data.layers || []).filter(
+          (layer) => layer.geometryType === "esriGeometryPolyline"
+        );
+        if (!layerInfo.length) {
+          throw new Error("Сервис не вернул ни одного линейного подслоя.");
+        }
+
+        for (const info of layerInfo) {
+          const layer = new FeatureLayer({ url: `${SERVICE}/${info.id}` });
+          await layer.load();
+
+          const query = layer.createQuery();
+          query.where = "Name = 'A'";
+          query.outFields = [layer.objectIdField];
+          query.returnGeometry = true;
+          query.outSpatialReference = { wkid: 3857 };
+
+          const { features } = await layer.queryFeatures(query);
+          for (const feature of features) {
+            if (!feature.geometry) continue;
+            const line = prepare(
+              feature.geometry, info.id, feature.attributes[layer.objectIdField]
+            );
+            if (!line) continue;
+            lines.push(line);
+            candidates.add(new Graphic({
+              geometry: line.geometry,
+              symbol: { type: "simple-line", color: "#ffffff", width: 3 }
+            }));
+          }
+        }
+
+        if (!lines.length) {
+          throw new Error("Нет доступных линий с одной непрерывной геометрией.");
+        }
+
+        let saved = CONFIG;
+        if (!saved) {
+          try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch {}
+        }
+
+        const savedLine = saved && lines.find((line) =>
+          line.layerId === saved.layerId && line.objectId === saved.objectId
+        );
+
+        if (savedLine) {
+          activate(savedLine, saved.reverse, !CONFIG);
+          await view.goTo(savedLine.geometry.extent.expand(1.35), { animate: false });
+        } else {
+          const extent = lines[0].geometry.extent.clone();
+          for (const line of lines.slice(1)) extent.union(line.geometry.extent);
+          await view.goTo(extent.expand(1.35), { animate: false });
+          say("Щёлкни на линии A рядом с её концом, который соответствует 0 м. " +
+              "Не щёлкай на пересечении A и B.");
+        }
+
+        reset.hidden = Boolean(CONFIG);
+        reset.disabled = false;
+        reset.addEventListener("click", () => {
+          active = null;
+          selected.removeAll();
+          candidates.visible = true;
+          setup.hidden = true;
+          hideMarker();
+          try { localStorage.removeItem(STORAGE_KEY); } catch {}
+          say("Щёлкни у конца линии A, который соответствует 0 м.");
+        });
+
+        view.on("pointer-move", updateMarker);
+        view.container.addEventListener("pointerleave", (event) => {
+          if (event.pointerType === "mouse") hideMarker();
+        });
+
+        view.on("click", (event) => {
+          if (active) return updateMarker(event);
+          const p = event.mapPoint;
+          if (!p) return;
+
+          let closest = null;
+          for (const line of lines) {
+            const hit = nearest(line, p);
+            const pixels = screenDistance(hit, event);
+            if (pixels <= SELECT_PX && (!closest || pixels < closest.pixels)) {
+              closest = { line, hit, pixels };
+            }
+          }
+          if (!closest) return;
+
+          // Не даём случайному клику посреди профиля задать направление.
+          if (closest.hit.fraction > 0.15 && closest.hit.fraction < 0.85) {
+            say("Щёлкни ближе к одному из концов линии A, не в середине.");
+            return;
+          }
+
+          activate(closest.line, closest.hit.fraction > 0.5, true);
+          updateMarker(event);
+        });
+      } catch (error) {
+        console.error(error);
+        say(`Не удалось загрузить карту или линии: ${error.message || error}. ` +
+            "Проверь, открывается ли FeatureServer без входа в ArcGIS.");
+      }
+    });
+  </script>
+</body>
+</html>
