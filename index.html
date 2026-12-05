@@ -95,6 +95,10 @@
       });
 
       const view = new MapView({ container: "map", map });
+      console.log("MapView создан");
+setTimeout(() => {
+  console.log("MapView через 5 секунд:", view.readyState);
+}, 5000);
       const lines = [];
       let active = null;
       let imageError = "";
