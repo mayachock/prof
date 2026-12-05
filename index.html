@@ -31,6 +31,16 @@
       pointer-events: none;
     }
     #setup { margin-top: 8px; overflow-wrap: anywhere; }
+    /* Оставляем карту, картинку и маркер. */
+main > header,
+#status,
+#setup {
+  display: none;
+}
+
+main {
+  padding: 0;
+}
   </style>
 </head>
 <body>
@@ -67,7 +77,7 @@
       "esri/request"
     ], function (Map, MapView, FeatureLayer, GraphicsLayer, Graphic, Point, request) {   console.log("Модули ArcGIS загружены");   (async () => {
       // После проверки замени эту строку настройкой, которую покажет страница.
-      const CONFIG = null;
+      const CONFIG = {"layerId":0,"objectId":2,"reverse":true};
 
       const SERVICE =
         "https://services6.arcgis.com/4PbrDNbzBnY3pWnh/arcgis/rest/services/AB/FeatureServer";
