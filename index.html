@@ -12,7 +12,7 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: #20252b; }
-    #map { width: 100%; height: clamp(240px, 42vh, 500px); }
+    #map {   width: min(100%, 500px);   height: auto;   aspect-ratio: 1 / 1;   margin-inline: auto; }
     main { padding: 10px 14px; }
     header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
     button { font: inherit; }
