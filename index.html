@@ -10,7 +10,9 @@
   <script src="https://js.arcgis.com/4.32/"></script>
 
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     html, body {
       width: 100%;
@@ -33,38 +35,29 @@
       position: absolute;
       z-index: 1;
       top: 16px;
-      right: 16px;
-      width: min(27vw, 560px);
+      right: 24px;
+      width: min(48vw, 900px);
       display: grid;
-      gap: 14px;
+      gap: 18px;
     }
 
     .profile {
       position: relative;
-      display: grid;
-      place-items: center;
+      display: block;
       width: 100%;
-      height: min(270px, 30vh);
+      min-width: 0;
       margin: 0;
       padding: 0;
-      overflow: hidden;
       border: 0;
-      border-radius: 10px;
-      background: #fff;
-      box-shadow: 0 2px 12px rgb(0 0 0 / 16%);
+      background: transparent;
       cursor: pointer;
     }
 
     .profile:focus-visible {
-      outline: 3px solid #a04800;
-      outline-offset: 3px;
+      outline: 2px solid #a04800;
+      outline-offset: 4px;
     }
 
-    .profile[aria-pressed="true"] {
-      box-shadow: 0 0 0 2px #ffaa00, 0 2px 12px rgb(0 0 0 / 16%);
-    }
-
-    /* Ширина обёртки равна ширине изображения, а не карточки. */
     .image-wrap {
       position: relative;
       display: block;
@@ -79,7 +72,7 @@
 
     .letter {
       position: absolute;
-      z-index: 1;
+      z-index: 2;
       top: 20px;
       left: 20px;
       color: #252525;
@@ -90,73 +83,42 @@
 
     .marker {
       position: absolute;
+      z-index: 1;
       top: 0;
       bottom: 0;
-      width: 2px;
+      width: 3px;
       background: #de2929;
       box-shadow: 0 0 0 1px #fff;
       transform: translateX(-50%);
       pointer-events: none;
     }
 
-    .marker[hidden] { display: none; }
+    .marker[hidden] {
+      display: none;
+    }
+
+    #status {
+      position: absolute;
+      z-index: 2;
+      left: 16px;
+      bottom: 38px;
+      max-width: calc(100% - 32px);
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #fff;
+      color: #812020;
+      font-size: 14px;
+    }
 
     @media (max-width: 700px) {
       #profiles {
         top: 12px;
         right: 12px;
-        width: min(46vw, 300px);
+        width: min(68vw, 440px);
         gap: 10px;
       }
-
-      .profile {
-        height: min(145px, 22vh);
-      }
     }
-    /* Разрезы справа сверху, поверх карты */
-#profiles {
-  top: 16px;
-  right: 24px;
-  width: min(48vw, 900px);
-  gap: 18px;
-}
-
-/* Кнопка по размеру PNG, без белой карточки */
-.profile {
-  display: block;
-  height: auto;
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-
-/* Убираем рамку вокруг PNG: выбор уже виден по цвету линии на карте */
-.profile[aria-pressed="true"] {
-  box-shadow: none;
-}
-
-.image-wrap,
-.image-wrap img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-/* Буква остаётся в 20 px от верхнего и левого края PNG */
-.letter {
-  top: 20px;
-  left: 20px;
-}
-
-@media (max-width: 700px) {
-  #profiles {
-    top: 12px;
-    right: 12px;
-    width: min(68vw, 440px);
-    gap: 10px;
-  }
-}
   </style>
 </head>
 
@@ -183,6 +145,8 @@
     </button>
   </aside>
 
+  <p id="status" role="status" hidden></p>
+
   <script>
     require([
       "esri/Map",
@@ -203,16 +167,31 @@
 
       const DEFAULT_COLOR = "#fcc556";
       const SELECTED_COLOR = "#ffaa00";
-      const HIT_PX = 22;
+      const MARKER_COLOR = "#de2929";
+      const HIT_PX = 28;
       const WKID = 3857;
 
       const lineLayer = new GraphicsLayer();
       const activeLayer = new GraphicsLayer();
       const labelLayer = new GraphicsLayer();
+      const hoverLayer = new GraphicsLayer();
+
+      const hoverDot = new Graphic({
+        visible: false,
+        symbol: {
+          type: "simple-marker",
+          style: "circle",
+          size: "10px",
+          color: MARKER_COLOR,
+          outline: { color: "#ffffff", width: "2px" }
+        }
+      });
+
+      hoverLayer.add(hoverDot);
 
       const map = new Map({
         basemap: "gray-vector",
-        layers: [lineLayer, activeLayer, labelLayer]
+        layers: [lineLayer, activeLayer, labelLayer, hoverLayer]
       });
 
       const view = new MapView({
@@ -220,6 +199,7 @@
         map,
         center: [20, 52],
         zoom: 5,
+        constraints: { snapToZoom: false },
         popupEnabled: false
       });
 
@@ -241,14 +221,15 @@
         const dLon = (b[0] - a[0]) / r;
         const h = Math.sin((lat2 - lat1) / 2) ** 2 +
           Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+
         return 2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, h)));
       }
 
       function shouldReverse(first, last, direction) {
         if (direction === "north") return last[1] > first[1];
         if (direction === "south") return last[1] < first[1];
-        if (direction === "east")  return last[0] > first[0];
-        if (direction === "west")  return last[0] < first[0];
+        if (direction === "east") return last[0] > first[0];
+        if (direction === "west") return last[0] < first[0];
         return false;
       }
 
@@ -257,7 +238,8 @@
       }
 
       function makeProfile(name, geometry) {
-        if (!geometry || geometry.paths.length !== 1) {
+        if (!geometry || geometry.paths.length !== 1 ||
+            geometry.paths[0].length < 2) {
           throw new Error(`Профиль ${name} должен быть одной непрерывной линией.`);
         }
 
@@ -281,7 +263,9 @@
           }
         }
 
-        if (!total) throw new Error(`У профиля ${name} нулевая длина.`);
+        if (!total) {
+          throw new Error(`У профиля ${name} нулевая длина.`);
+        }
 
         const graphic = new Graphic({
           geometry,
@@ -314,6 +298,8 @@
       }
 
       function hideMarkers() {
+        hoverDot.visible = false;
+
         for (const profile of Object.values(profiles)) {
           profile.marker.hidden = true;
         }
@@ -321,6 +307,8 @@
 
       function selectProfile(profile) {
         if (active === profile) return;
+
+        hideMarkers();
 
         if (active) {
           activeLayer.remove(active.graphic);
@@ -330,8 +318,6 @@
         }
 
         active = profile;
-        hideMarkers();
-
         lineLayer.remove(profile.graphic);
         profile.graphic.symbol = lineSymbol(SELECTED_COLOR, 5);
         activeLayer.add(profile.graphic);
@@ -356,13 +342,15 @@
             ((event.x - a.x) * dx + (event.y - a.y) * dy) / size
           ));
 
-          const d2 = (event.x - (a.x + t * dx)) ** 2 +
-                     (event.y - (a.y + t * dy)) ** 2;
+          const x = a.x + t * dx;
+          const y = a.y + t * dy;
+          const d2 = (event.x - x) ** 2 + (event.y - y) ** 2;
 
           if (!best || d2 < best.d2) {
             best = {
               d2,
-              fraction: (segment.offset + t * segment.length) / profile.total
+              fraction: (segment.offset + t * segment.length) / profile.total,
+              screenPoint: { x, y }
             };
           }
         }
@@ -370,9 +358,16 @@
         return best;
       }
 
-      function showMarker(profile, hit) {
+      function showMarkers(profile, hit) {
+        const point = view.toMap(hit.screenPoint);
+        hoverDot.visible = Boolean(point);
+
+        if (point) {
+          hoverDot.geometry = point;
+        }
+
         const width = profile.image.naturalWidth;
-        if (!width || profile.config.x1 >= width) {
+        if (!width || profile.config.x1 > width) {
           profile.marker.hidden = true;
           return;
         }
@@ -423,7 +418,7 @@
             if (name !== "A" && name !== "B") continue;
 
             if (geometries[name]) {
-              throw new Error(`В сервисе найдено несколько линий с Name = '${name}'.`);
+              throw new Error(`В сервисе несколько линий с Name = '${name}'.`);
             }
 
             geometries[name] = feature.geometry;
@@ -440,12 +435,17 @@
       }
 
       function setMapPadding() {
-        const panel = document.getElementById("profiles");
-        const box = panel.getBoundingClientRect();
+        const box = document.getElementById("profiles").getBoundingClientRect();
 
         view.padding = window.innerWidth > 700
           ? { top: 16, right: Math.ceil(box.width) + 32, bottom: 16, left: 16 }
-          : { top: Math.ceil(box.bottom) + 12, right: 12, bottom: 12, left: 12 };
+          : {
+              top: Math.min(Math.ceil(box.bottom) + 12,
+                            Math.round(window.innerHeight * 0.55)),
+              right: 12,
+              bottom: 12,
+              left: 12
+            };
       }
 
       async function start() {
@@ -455,16 +455,16 @@
         profiles.B = makeProfile("B", geometries.B);
 
         setMapPadding();
-        window.addEventListener("resize", setMapPadding);
 
-        const extent = geometries.A.extent.clone();
-        extent.union(geometries.B.extent);
-        await view.goTo(extent.expand(1.2), { animate: false });
+        const resizeObserver = new ResizeObserver(setMapPadding);
+        resizeObserver.observe(document.getElementById("profiles"));
+
+        const extent = geometries.A.extent.clone().union(geometries.B.extent);
+        await view.goTo(extent.expand(1.05), { animate: false });
 
         view.on("click", event => {
           let best = null;
 
-          // На пересечении при равном расстоянии оставляем текущий профиль.
           const order = active
             ? [active, active === profiles.A ? profiles.B : profiles.A]
             : [profiles.A, profiles.B];
@@ -475,29 +475,43 @@
             if (!best || hit.d2 < best.hit.d2) best = { profile, hit };
           }
 
-          if (!best) return;
+          if (!best) {
+            hideMarkers();
+            return;
+          }
+
           selectProfile(best.profile);
-          showMarker(best.profile, best.hit);
+          showMarkers(best.profile, best.hit);
         });
 
         view.on("pointer-move", event => {
           if (!active) return;
 
           const hit = nearestOnScreen(active, event);
+
           if (!hit || hit.d2 > HIT_PX ** 2) {
-            active.marker.hidden = true;
+            hideMarkers();
             return;
           }
 
-          showMarker(active, hit);
+          showMarkers(active, hit);
         });
 
-        view.container.addEventListener("pointerleave", event => {
-          if (event.pointerType === "mouse") hideMarkers();
-        });
+        view.container.addEventListener("pointerleave", hideMarkers);
+
+        document.getElementById("profiles")
+          .addEventListener("pointerenter", event => {
+            if (event.pointerType === "mouse") hideMarkers();
+          });
       }
 
-      start().catch(error => console.error("Не удалось загрузить профили:", error));
+      start().catch(error => {
+        console.error("Не удалось загрузить профили:", error);
+
+        const status = document.getElementById("status");
+        status.textContent = `Не удалось загрузить профили: ${error.message}`;
+        status.hidden = false;
+      });
     });
   </script>
 </body>
