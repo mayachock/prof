@@ -57,6 +57,49 @@ main > header,
 main {
   padding: 0;
 }
+    body {
+  --panel-width: 700px;
+  --panel-gap: 24px;
+
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--panel-gap);
+  width: min(calc(100% - 32px), calc(2 * var(--panel-width) + var(--panel-gap)));
+  margin: 0 auto;
+}
+
+#map {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  margin: 0;
+}
+
+main {
+  min-width: 0;
+  padding: 0;
+}
+
+#section {
+  position: relative;
+  width: 100%;
+  margin: 0;
+}
+
+#image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 760px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(calc(100% - 24px), var(--panel-width));
+    gap: 16px;
+  }
+}
   </style>
 </head>
 <body>
