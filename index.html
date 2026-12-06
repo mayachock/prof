@@ -461,7 +461,10 @@
 
         const extent = geometries.A.extent.clone().union(geometries.B.extent);
         await view.goTo(extent.expand(1.02), { animate: false });
-
+const fixedScale = view.scale;
+view.constraints.minScale = fixedScale;
+view.constraints.maxScale = fixedScale;
+view.ui.remove("zoom");
         view.on("click", event => {
           let best = null;
 
