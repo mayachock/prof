@@ -113,6 +113,50 @@
         height: min(145px, 22vh);
       }
     }
+    /* Разрезы справа сверху, поверх карты */
+#profiles {
+  top: 16px;
+  right: 24px;
+  width: min(48vw, 900px);
+  gap: 18px;
+}
+
+/* Кнопка по размеру PNG, без белой карточки */
+.profile {
+  display: block;
+  height: auto;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+/* Убираем рамку вокруг PNG: выбор уже виден по цвету линии на карте */
+.profile[aria-pressed="true"] {
+  box-shadow: none;
+}
+
+.image-wrap,
+.image-wrap img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Буква остаётся в 20 px от верхнего и левого края PNG */
+.letter {
+  top: 20px;
+  left: 20px;
+}
+
+@media (max-width: 700px) {
+  #profiles {
+    top: 12px;
+    right: 12px;
+    width: min(68vw, 440px);
+    gap: 10px;
+  }
+}
   </style>
 </head>
 
@@ -154,7 +198,7 @@
 
       const CONFIG = {
         A: { start: "north", length: 12800, x0: 10, x1: 1820 },
-        B: { start: "east",  length: 18500, x0: 10, x1: 1770 }
+        B: { start: "west",  length: 18500, x0: 10, x1: 1770 }
       };
 
       const DEFAULT_COLOR = "#fcc556";
