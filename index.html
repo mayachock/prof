@@ -152,11 +152,13 @@
       "esri/Map",
       "esri/views/MapView",
       "esri/layers/FeatureLayer",
+      "esri/layers/ImageryLayer",
+"esri/layers/GroupLayer",
       "esri/layers/GraphicsLayer",
       "esri/Graphic",
       "esri/geometry/Point",
       "esri/request"
-    ], function (Map, MapView, FeatureLayer, GraphicsLayer, Graphic, Point, request) {
+    ], function (Map, MapView, FeatureLayer, ImageryLayer, GroupLayer, GraphicsLayer, Graphic, Point, request) {
       const SERVICE =
         "https://services6.arcgis.com/4PbrDNbzBnY3pWnh/arcgis/rest/services/AB/FeatureServer";
 
@@ -189,10 +191,43 @@
 
       hoverLayer.add(hoverDot);
 
-      const map = new Map({
-        basemap: "gray-vector",
-        layers: [lineLayer, activeLayer, labelLayer, hoverLayer]
-      });
+     const elevationLayer = new ImageryLayer({
+  url: "https://elevation.arcgis.com/arcgis/rest/services/WorldElevation/Terrain/ImageServer",
+  title: "Elevation",
+  opacity: 0.82
+});
+
+const kuwasyUrl =
+  "https://services6.arcgis.com/4PbrDNbzBnY3pWnh/arcgis/rest/services/Kuwasy_areaa/FeatureServer";
+
+const kuwasyLayer = new GroupLayer({
+  title: "Кувасы"
+});
+
+const map = new Map({
+  basemap: "gray-vector",
+  layers: [
+    elevationLayer,
+    kuwasyLayer,
+    lineLayer,
+    activeLayer,
+    labelLayer,
+    hoverLayer
+  ]
+});
+
+request(kuwasyUrl, {
+  query: { f: "json" },
+  responseType: "json"
+}).then(({ data }) => {
+  for (const entry of data.layers || []) {
+    kuwasyLayer.add(new FeatureLayer({
+      url: `${kuwasyUrl}/${entry.id}`
+    }));
+  }
+}).catch(error => {
+  console.error("Не удалось загрузить слой «Кувасы»:", error);
+});
 
       const view = new MapView({
         container: "map",
