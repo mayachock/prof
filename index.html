@@ -176,17 +176,16 @@
       const labelLayer = new GraphicsLayer();
       const hoverLayer = new GraphicsLayer();
 
-      const hoverDot = new Graphic({
-        visible: false,
-        symbol: {
-          type: "simple-marker",
-          style: "path",
-          path: "M -1 -2.5 L 1 -2.5 L 1 -2.5 L 1 -2.5 Z",
-          size: "10px",
-          color: MARKER_COLOR,
-          outline: { color: "#ffffff", width: "2px" }
-        }
-      });
+  const hoverDot = new Graphic({
+  visible: false,
+  symbol: {
+    type: "simple-marker",
+    style: "square",
+    size: "4px",
+    color: MARKER_COLOR,
+    outline: null
+  }
+});
 
       hoverLayer.add(hoverDot);
 
@@ -461,7 +460,7 @@
         resizeObserver.observe(document.getElementById("profiles"));
 
         const extent = geometries.A.extent.clone().union(geometries.B.extent);
-        await view.goTo(extent.expand(1.00), { animate: false });
+        await view.goTo(extent.expand(1.02), { animate: false });
 
         view.on("click", event => {
           let best = null;
