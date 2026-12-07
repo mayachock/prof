@@ -204,13 +204,31 @@ const map = new Map({
 });
 
 request(kuwasyUrl, {
+request(kuwasyUrl, {
   query: { f: "json" },
   responseType: "json"
 }).then(({ data }) => {
   for (const entry of data.layers || []) {
-    kuwasyLayer.add(new FeatureLayer({
+    const layerOptions = {
       url: `${kuwasyUrl}/${entry.id}`
-    }));
+    };
+
+    if (Number(entry.id) === 0) {
+      layerOptions.renderer = {
+        type: "simple",
+        symbol: {
+          type: "simple-fill",
+          style: "solid",
+          color: [252, 197, 86, 0.32],
+          outline: {
+            color: "#fcc556",
+            width: 0.75
+          }
+        }
+      };
+    }
+
+    kuwasyLayer.add(new FeatureLayer(layerOptions));
   }
 }).catch(error => {
   console.error("Не удалось загрузить слой «Кувасы»:", error);
