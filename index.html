@@ -209,9 +209,10 @@ request(kuwasyUrl, {
   responseType: "json"
 }).then(({ data }) => {
   for (const entry of data.layers || []) {
-    const layerOptions = {
-      url: `${kuwasyUrl}/${entry.id}`
-    };
+   const layerOptions = {
+  url: `${kuwasyUrl}/${entry.id}`,
+  maxScale: 0
+};
 
     if (Number(entry.id) === 0) {
       layerOptions.renderer = {
